@@ -540,3 +540,49 @@ html.ready body { transition: background-color .45s ease, color .45s ease; }
   background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; box-shadow: var(--shadow); font-weight: 700; }
 @media (max-width: 720px) { .update-bar { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); } }
 @media print { .update-bar { display: none !important; } }
+
+/* Book quizzes: build the word, spot the change, match up; and the book reader. */
+.words.letters { justify-content: center; }
+.words.letters .word { min-width: 44px; min-height: 44px; font-size: 1.25rem; text-align: center; }
+.saying.spot { display: block; line-height: 2.3; }
+.saying.spot .word { font: inherit; padding: 2px 6px; margin: 1px 0; background: transparent; box-shadow: inset 0 -2px 0 var(--line); cursor: pointer; }
+.saying.spot .word:hover:not(:disabled) { background: var(--breeze-soft); }
+.saying.spot .word.right { background: color-mix(in srgb, var(--good) 22%, transparent); box-shadow: inset 0 0 0 2px var(--good); }
+.saying.spot .word.wrong { text-decoration: line-through; box-shadow: inset 0 0 0 2px var(--bad, #C2384F); }
+.match-lines { display: grid; gap: 8px; }
+.match-line { display: block; text-align: left; width: 100%; font: inherit; line-height: 1.5; color: var(--ink); background: var(--paper); border: 2px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; cursor: pointer; }
+.match-line.on { border-color: var(--breeze, var(--ink)); box-shadow: 0 0 0 2px var(--breeze-soft); }
+.match-line.right { border-color: var(--good); cursor: default; }
+.match-line.wrong { border-color: var(--bad, #C2384F); cursor: default; }
+.reader.book { gap: 14px; }
+.reader.book p { margin: 0; line-height: 1.7; max-width: 70ch; }
+.reader.book mark { padding: 0 2px; border-radius: 3px; }
+.quote.book::before { content: "From the book"; }
+.toc-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.toc-row .date { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: .88rem; min-width: 3.5em; }
+.toc-row a { flex: 1; font-weight: 700; }
+.toc-row .btn { flex: none; }
+/* Map and year questions. */
+.mapwrap { border-radius: var(--r-sm); background: var(--breeze-soft); padding: 6px; overflow: hidden; }
+.worldmap { display: block; width: 100%; height: auto; }
+.worldmap .land { fill: var(--card); stroke: var(--line); stroke-width: .35; vector-effect: non-scaling-stroke; }
+.worldmap .pin { cursor: pointer; outline: none; }
+.worldmap .pin circle { fill: var(--ink); stroke: var(--card); transition: transform .15s; transform-box: fill-box; transform-origin: center; }
+.worldmap .pin text { fill: var(--card); font-family: var(--body); font-weight: 800; pointer-events: none; }
+.worldmap .pin:hover circle, .worldmap .pin:focus-visible circle { transform: scale(1.2); }
+.worldmap .pin.right circle { fill: var(--good); transform: scale(1.2); }
+.worldmap .pin.wrong circle { fill: var(--bad); }
+.worldmap .pin.dim { opacity: .35; }
+.map-answers .answer { min-height: 52px; }
+.year-pick { display: grid; gap: 6px; justify-items: center; padding: 8px 0; }
+.year-show { font: var(--display-weight, 800) 2.6rem/1 var(--display); }
+.year-row { width: 100%; flex-wrap: nowrap; align-items: center; }
+.year-range { flex: 1; min-width: 0; accent-color: var(--breeze, var(--ink)); height: 36px; }
+.year-ends { width: 100%; font-size: .8rem; padding: 0 52px; }
+.year-step { min-width: 44px; font-size: 1.2rem; }
+/* The map on a printed sheet and on the big screen. */
+.print-map { width: 62%; max-width: 330px; margin: 6px 0 2px; border: 1px solid #bbb; border-radius: 6px; overflow: hidden; background: #f4f6f8; }
+.print-map .worldmap .land { fill: #fff; stroke: #999; }
+.print-map .worldmap .pin circle { fill: #111; stroke: #fff; }
+.print-map .worldmap .pin text { fill: #fff; }
+.stage-map { max-width: 760px; width: 100%; justify-self: center; }
