@@ -96,6 +96,7 @@
   }
 
   function doPrint() {
+    if (C.count) C.count("print");
     if (window.Android && window.Android.print) window.Android.print();
     else window.print();
   }

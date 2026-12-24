@@ -454,6 +454,7 @@
   function next() { quiz.i++; renderQuiz(); window.scrollTo({ top: 0 }); }
 
   function renderResult() {
+    if (!quiz.counted) { quiz.counted = true; count("quiz"); }
     const n = quiz.qs.length, c = quiz.score;
     const stars = c / n >= 0.8 ? 3 : c / n >= 0.5 ? 2 : 1;
     const key = quiz.topic.kind + "|" + quiz.topic.name + "|" + quiz.tier;
@@ -541,6 +542,7 @@
 
   async function renderTalk(id, at, lang) {
     if (!D.talks[id]) { setMain(el("p", {}, "This talk is not in the collection.")); return; }
+    count("talk");
     const t = talk(id);
     if (!t.langs.includes(lang)) lang = t.langs[0];
     const original = lang === t.langs[0];
@@ -633,6 +635,20 @@
   // Sent to feedback.php on the website, which emails it to the developer. The Android app runs from its
   // own files, so it sends to the website's address; it needs internet for this one screen.
   const FEEDBACK_URL = /^https?:$/.test(location.protocol) ? "feedback.php" : "https://little-lotus.sahajbalgunde.com/feedback.php";
+
+  /* ------------------------------------------------------------ counting */
+  // Anonymous daily totals (stats.php): one word per thing that happened, nothing about who.
+  // Counted from the website and the Android app only, never from a local copy opened as a file.
+  const STATS_URL = /^https?:$/.test(location.protocol) ? "stats.php" : "https://little-lotus.sahajbalgunde.com/stats.php";
+  const counting = /^https?:$/.test(location.protocol) || !!window.Android;
+  function count(e, v) {
+    if (!counting) return;
+    try {
+      const body = new URLSearchParams({ a: "hit", e, v: String(v || 1) });
+      if (navigator.sendBeacon && navigator.sendBeacon(STATS_URL, body)) return;
+      fetch(STATS_URL, { method: "POST", body, keepalive: true }).catch(() => {});
+    } catch (err) { /* counting must never get in the way */ }
+  }
   const RATING_WORDS = ["", "Don't like it", "Not really", "It's okay", "Like it", "Love it"];
 
   // Bot check without third parties: the server hands out a signed ticket when the form opens, and the
@@ -711,6 +727,7 @@
         let r = await attempt();
         if (r.error === "ticket" || r.error === "early" || r.error === "work") r = await attempt(); // e.g. the server restarted: once more
         if (r.ok) {
+          count("feedback");
           setMain(el("section", { class: "card", style: "justify-items:center;text-align:center" },
             el("div", { class: "stars", "aria-hidden": "true" }, [1, 2, 3, 4, 5].map(n => el("span", { class: n <= rating ? "on" : "" }, "★"))),
             el("h1", {}, "Thank you!"),
@@ -770,7 +787,10 @@
     if (page !== "talk") window.scrollTo({ top: 0 });
   }
 
-  window.CQ = { D, el, vtt, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
+  // One count per device per day for opening Little Lotus (the date is kept only on the device).
+  try { const today = new Date().toISOString().slice(0, 10); if (store.get("countedDay", "") !== today) { store.set("countedDay", today); count(window.Android ? "open_app" : "open_web"); } } catch (err) {}
+
+  window.CQ = { D, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
     store, CHAKRA_COLOR, TILE_COLORS, TYPE_PROMPT, AGES, AGE_NAMES, OPTION_COUNT };
   // "Get app" downloads the Android app, so it only belongs on the website, not inside the app.
   if (window.Android) document.querySelectorAll(".nav-app").forEach(a => a.remove());

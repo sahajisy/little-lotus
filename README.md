@@ -19,6 +19,7 @@ The app works fully offline, with no ads, no accounts and no data collected ([pr
   - *In which decade did she say this?* (adults)
   - Little ones get two big choices, short sentences and read-aloud.
 - **Play together:** one quiz for a whole room. Everyone answers on their own phone by scanning a code, or teams answer with printed A, B, C, D cards on one screen, or both. In the Android app the room runs on the phone over the local Wi-Fi or its hotspot, so nothing leaves the room. On the website the room runs online (`app/room.php`), so players can join from anywhere; their names and answers are kept only while the room is open, at most 4 hours.
+- **Usage counts:** the website and the app add 1 to anonymous daily totals (opened, quizzes finished, talks opened, prints, games, players, feedback) through `app/stats.php`. No cookies, IDs or addresses are stored. The totals are shown on `stats.html`, which needs the stats password; only its SHA-256 fingerprint is in the repository.
 - **Talks:** more than 2,200 talks, grouped by puja, event, chakra and language, and searchable.
 - **Print:** worksheets for any topic and age: colour the chakras, trace her words, multiple choice with QR codes, matching, word search, crossword, fill in the blanks, reflect and write, with an answer key.
 - **Languages:** English, हिंदी (Hindi) and मराठी (Marathi).
