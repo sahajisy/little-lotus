@@ -88,6 +88,11 @@ COUNTRIES = {
     "France": (46.5, 2.5), "Germany": (51, 10), "Spain": (40, -3.7), "Australia": (-25, 134), "Switzerland": (46.8, 8.2),
     "Turkey": (39, 35), "Nepal": (28.2, 84), "Colombia": (4, -73), "Brazil": (-14, -51), "Romania": (46, 25),
     "Canada": (56, -106), "Russia": (58, 45), "China": (35, 104),
+    # Also places of the talks (their titles), for map questions in talk rounds.
+    "Greece": (39, 22), "New Zealand": (-41, 174), "Belgium": (50.6, 4.6), "Portugal": (39.5, -8), "Netherlands": (52.2, 5.3),
+    "Japan": (36, 138), "Mexico": (23, -102), "Sweden": (62, 15), "Poland": (52, 19), "Ukraine": (49, 32), "Argentina": (-34, -64),
+    "Singapore": (1.35, 103.8), "Hong Kong": (22.3, 114.2), "Taiwan": (23.7, 121), "South Africa": (-29, 25), "Ireland": (53.3, -8),
+    "Czech Republic": (49.8, 15.5), "Hungary": (47.2, 19.5), "Denmark": (56, 9.5), "Norway": (61, 9), "Finland": (63, 26),
 }
 ALIAS = {"England": "United Kingdom", "London": "United Kingdom", "UK": "United Kingdom", "Chelsham Road": "United Kingdom",
          "Vienna": "Austria", "Vienna Ashram": "Austria", "New Delhi": "India", "Bombay": "India", "Italia": "Italy",

@@ -402,8 +402,51 @@
     }
     return out;
   }
+  /* Talk rounds (ages 14 and up): one or two of her sentences become "slide to the year", from the talk's date.
+     "Which decade" questions go first, then "which puja", then the others. */
+  const talkYear = id => { const y = parseInt((D.talks[id][1] || "").slice(0, 4), 10); return y >= YEAR_MIN && y <= YEAR_MAX ? y : null; };
+  // The country of a talk, from the places its title names (cities included), when it names exactly one.
+  const TALK_PLACES = [
+    ["United Kingdom", "UK|U\\.K\\.|England|Britain|London|Brighton|Hampstead|Shudy Camps|Ipswich|Chelsham Road|Dollis Hill|Birmingham|Derby|Hounslow|Margate|Lodge Hill|Wimbledon|Manchester|Scotland|Wales"],
+    ["India", "India|Delhi|Pune|Poona|Bombay|Mumbai|Ganapatipule|Rahuri|Kalwe|Kalwa|Bordi|Noida|Nashik|Nasik|Kolhapur|Lonavala|Calcutta|Kolkata|Madras|Chennai|Hyderabad|Nagpur|Sangli|Alibag|Brahmapuri|Vaitarna|Vaitharna|Dhulia|Jaipur|Bangalore|Chhindwara|Shrirampur|Aurangabad"],
+    ["Italy", "Italy|Italia|Cabella|Rome|Roma|Lecco|Lago di Braies|Milan|Fregene|Volterra|Magallano|Genova|Genoa"],
+    ["Australia", "Australia|Sydney|Melbourne|Perth|Canberra|Adelaide|Brisbane|Burwood"],
+    ["USA", "USA|U\\.S\\.A|New York|Los Angeles|San Diego|New Jersey|California|Canajoharie|Houston|Boston|Washington|Philadelphia|Chicago|Seattle|Dallas|Atlanta|Miami"],
+    ["France", "France|Paris|Avignon"], ["Austria", "Austria|Vienna|Wien|Mödling"], ["Turkey", "Turkey|Istanbul|Antalya"],
+    ["Switzerland", "Switzerland|Friburg|Fribourg|Geneva|Zurich|Zürich"], ["Germany", "Germany|Frankfurt|Grafenaschau|Munich|Berlin|Cologne|Köln"],
+    ["Greece", "Greece|Athens"], ["New Zealand", "New Zealand|Auckland|Wellington"], ["Canada", "Canada|Vancouver|Toronto|Montreal"],
+    ["Portugal", "Portugal|Lisbon"], ["Netherlands", "Netherlands|Holland|Den Haag|Amsterdam|The Hague"], ["Spain", "Spain|Madrid|Barcelona"],
+    ["Belgium", "Belgium|Brussels"], ["Brazil", "Brazil|Brasil"], ["Russia", "Russia|Moscow|St\\.? Petersburg|Togliatti"], ["Colombia", "Colombia|Bogota"],
+    ["Hong Kong", "Hong Kong"], ["Ukraine", "Ukraine|Kiev|Kyiv"], ["Romania", "Romania|Bucharest"], ["Finland", "Finland|Helsinki"], ["China", "China|Beijing"]
+  ].filter(([c]) => BK.places[c]).map(([c, words]) => [c, new RegExp("(?<![\\w-])(?:" + words + ")(?![\\w'’-])")]);
+  const countryCache = {};
+  function talkCountry(id) {
+    if (id in countryCache) return countryCache[id];
+    const hits = TALK_PLACES.filter(([, rx]) => rx.test(D.talks[id][0])).map(([c]) => c);
+    return (countryCache[id] = hits.length === 1 ? hits[0] : null);
+  }
+  /* Talk rounds also get "where did she say this?" on the world map (ages 7 and up), for a sentence that doesn't name the place. */
+  function withYears(qs, tier) {
+    if (tier < 1) return qs;
+    const rank = { decade: 0, puja: 1, order: 2, blank: 3 }, out = qs.slice(), used = new Set();
+    const candidates = test => qs.map((q, i) => [q, i]).filter(([q, i]) => !used.has(i) && q.t && rank[q.type] != null && test(q)).sort((a, b) => rank[a[0].type] - rank[b[0].type]);
+    const names = c => TALK_PLACES.find(([n]) => n === c)[1];
+    for (const [q, i] of candidates(q => { const c = talkCountry(q.t); return c && !names(c).test(q.s); }).slice(0, tier >= 3 ? 2 : 1)) {
+      used.add(i);
+      const y = talkYear(q.t);
+      out[i] = { type: "map", q: q.s, s: q.s, a: talkCountry(q.t), hint: y ? String(y) : "", t: q.t, at: q.at, l: q.l, n: q.n, tier: q.tier, id: q.id };
+    }
+    if (tier < 2) return out;
+    for (const [q, i] of candidates(q => talkYear(q.t)).slice(0, tier >= 3 ? 2 : 1)) {
+      used.add(i);
+      const y = talkYear(q.t), pujas = D.talks[q.t][2];
+      out[i] = { type: "year", q: q.s, s: q.s, a: String(y), ys: [y], t: q.t, at: q.at, l: q.l, n: q.n, tier: q.tier, id: q.id,
+        hintText: pujas.length === 1 && pujas[0] !== "Other pujas" ? "At " + pujas[0] : null };
+    }
+    return out;
+  }
   function roundFor(topic, tier) {
-    if (topic.kind !== "books") return pickRound(topic, tier);
+    if (topic.kind !== "books") return withYears(pickRound(topic, tier), tier);
     const qs = pickRound(topic, tier, null, ROUND_SIZE[tier] + (tier ? 2 : 0));
     // At least one map and one year question when the topic has them, in place of a "which part" or word question.
     for (const type of ["map", "year"]) {
@@ -494,7 +537,7 @@
     } else if (q.type === "map") {
       // A world map with numbered pins; tap a pin or its button.
       const W = window.SY_WORLD, opts = optionsFor(q, tier);
-      card.append(el("blockquote", { class: "saying" }, q.q), q.hint ? el("p", { class: "muted" }, q.aw ? "In " + q.hint : "Said in " + q.hint) : null);
+      card.append(el("blockquote", { class: "saying", lang: q.l || null }, q.q), q.hint ? el("p", { class: "muted" }, q.aw ? "In " + q.hint : "Said in " + q.hint) : null);
       const svgNS = "http://www.w3.org/2000/svg";
       const mk = (tag, attrs) => { const n = document.createElementNS(svgNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
       // Zoom to the pins: their box with a margin, at least twice as wide as tall, inside the world.
@@ -528,7 +571,8 @@
       card.append(el("div", { class: "mapwrap" }, svg), box);
     } else if (q.type === "year") {
       // Slide to the year; within a year counts.
-      card.append(el("blockquote", { class: "saying" }, q.q), q.hint ? el("p", { class: "muted" }, q.aw ? q.hint : "Said at " + q.hint) : null);
+      const hintText = q.hintText || (q.hint ? (q.aw ? q.hint : "Said at " + q.hint) : null);
+      card.append(el("blockquote", { class: "saying", lang: q.l || null }, q.q), hintText ? el("p", { class: "muted" }, hintText) : null);
       let v = 1990;
       const show = el("output", { class: "year-show nums", "aria-live": "polite" }, String(v));
       const range = el("input", { type: "range", class: "year-range", min: YEAR_MIN, max: YEAR_MAX, step: 1, value: v, "aria-label": "Year" });
@@ -1086,7 +1130,7 @@
   // One count per device per day for opening Little Lotus (the date is kept only on the device).
   try { const today = new Date().toISOString().slice(0, 10); if (store.get("countedDay", "") !== today) { store.set("countedDay", today); count(window.Android ? "open_app" : "open_web"); } } catch (err) {}
 
-  window.CQ = { D, BK, srcText, promptFor, shownText, bookHref, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
+  window.CQ = { D, BK, srcText, promptFor, shownText, bookHref, talkCountry, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
     store, CHAKRA_COLOR, TILE_COLORS, TYPE_PROMPT, AGES, AGE_NAMES, OPTION_COUNT };
   // "Get app" downloads the Android app, so it only belongs on the website, not inside the app.
   if (window.Android) document.querySelectorAll(".nav-app").forEach(a => a.remove());
