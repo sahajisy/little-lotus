@@ -224,6 +224,7 @@
       }
     }
     lastError = "";
+    C.count(game.room ? (game.transport.online ? "room_online" : "room_local") : "game_cards");
     game.tick = setInterval(tick, 250);
     if (game.room) push();
     else { game.items = makeItems(game.n); ask(); }
@@ -440,7 +441,7 @@
       el("div", { class: "chips players" }, names.map(p => el("span", { class: "chip" }, p.name))),
       g.teams.length ? el("p", { class: "muted" }, "Card teams: ", g.teams.map(t => t.name).join(", ")) : null,
       el("div", { class: "row" },
-        el("button", { class: "btn accent", disabled: !(names.length || g.teams.length) || null, onclick: () => { g.items = makeItems(g.n); g.i = -1; ask(); } }, "Start the quiz")));
+        el("button", { class: "btn accent", disabled: !(names.length || g.teams.length) || null, onclick: () => { if (g.players.size) C.count("players", g.players.size); g.items = makeItems(g.n); g.i = -1; ask(); } }, "Start the quiz")));
   }
 
   function finalBoard(g) {
