@@ -580,3 +580,9 @@ html.ready body { transition: background-color .45s ease, color .45s ease; }
 .year-range { flex: 1; min-width: 0; accent-color: var(--breeze, var(--ink)); height: 36px; }
 .year-ends { width: 100%; font-size: .8rem; padding: 0 52px; }
 .year-step { min-width: 44px; font-size: 1.2rem; }
+/* The map on a printed sheet and on the big screen. */
+.print-map { width: 62%; max-width: 330px; margin: 6px 0 2px; border: 1px solid #bbb; border-radius: 6px; overflow: hidden; background: #f4f6f8; }
+.print-map .worldmap .land { fill: #fff; stroke: #999; }
+.print-map .worldmap .pin circle { fill: #111; stroke: #fff; }
+.print-map .worldmap .pin text { fill: #fff; }
+.stage-map { max-width: 760px; width: 100%; justify-self: center; }

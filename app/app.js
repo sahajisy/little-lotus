@@ -148,7 +148,7 @@
   const bookHref = (b, page, qid) => `#/book/${b}/${page}${qid != null ? "@" + qid : ""}`;
   // A short line naming where a question comes from.
   // What a question shows before it is answered (map and year questions: the line, with its year or place as a clue).
-  const shownText = q => q.type === "blank" ? q.q : q.type === "map" || q.type === "year" ? q.q + (q.hint ? ` (${q.hint})` : "") : q.s;
+  const shownText = q => { if (q.type === "blank") return q.q; if (q.type !== "map" && q.type !== "year") return q.s; const clue = q.hintText || q.hint; return q.q + (clue ? ` (${clue})` : ""); };
   // Map questions: the answer and other countries, with pins far enough apart to tell apart on a world map.
   function mapChoices(q, n) {
     const P = BK.places, at = c => P[c], far = (a, b) => Math.hypot(at(a)[0] - at(b)[0], at(a)[1] - at(b)[1]) >= 18;
@@ -157,6 +157,29 @@
     return shuffle(out);
   }
   const YEAR_MIN = 1970, YEAR_MAX = 2011;
+  /* A world map zoomed to the given countries, with a labelled pin for each (1, 2, 3… or A, B, C…). */
+  function mapSVG(countries, label = k => k + 1) {
+    const W = window.SY_WORLD, svgNS = "http://www.w3.org/2000/svg";
+    const mk = (tag, attrs) => { const n = document.createElementNS(svgNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+    // Zoom to the pins: their box with a margin, at least twice as wide as tall, inside the world.
+    const xy = countries.map(c => [BK.places[c][1] + 180, 84 - BK.places[c][0]]);
+    let x0 = Math.min(...xy.map(p => p[0])) - 22, x1 = Math.max(...xy.map(p => p[0])) + 22;
+    let y0 = Math.min(...xy.map(p => p[1])) - 16, y1 = Math.max(...xy.map(p => p[1])) + 16;
+    const grow = (a, b, need) => { const extra = Math.max(0, need - (b - a)) / 2; return [a - extra, b + extra]; };
+    [y0, y1] = grow(y0, y1, (x1 - x0) / 2.4); [x0, x1] = grow(x0, x1, (y1 - y0) * 1.6);
+    const fit = (a, b, max) => { const w = Math.min(b - a, max); a = Math.max(0, Math.min(a, max - w)); return [a, a + w]; };
+    [x0, x1] = fit(x0, x1, W.w); [y0, y1] = fit(y0, y1, W.h);
+    const pr = (x1 - x0) / 34; // pin size follows the zoom
+    const svg = mk("svg", { viewBox: `${x0.toFixed(1)} ${y0.toFixed(1)} ${(x1 - x0).toFixed(1)} ${(y1 - y0).toFixed(1)}`, class: "worldmap", role: "img", "aria-label": "World map with " + countries.length + " labelled places" });
+    svg.append(mk("path", { d: W.d, class: "land" }));
+    const pins = xy.map(([x, y], k) => {
+      const g = mk("g", { class: "pin", "aria-label": `${label(k)}: ${countries[k]}` });
+      g.append(mk("circle", { cx: x, cy: y, r: pr.toFixed(2), "stroke-width": (pr / 5).toFixed(2) }));
+      const t = mk("text", { x, y: (y + pr * 0.38).toFixed(2), "text-anchor": "middle", "font-size": (pr * 1.1).toFixed(2) }); t.textContent = label(k); g.append(t);
+      svg.append(g); return g;
+    });
+    return { svg, pins };
+  }
   const srcText = q => q.b ? `${BK.books[q.b].title}, page ${q.p}` : talk(q.t).title + " · " + fmtTime(q.at);
   const PLACES_TOPIC = "Places and years"; // the book's map and year questions together
   function topicMatches(q, topic) {
@@ -536,21 +559,9 @@
       card.append(box);
     } else if (q.type === "map") {
       // A world map with numbered pins; tap a pin or its button.
-      const W = window.SY_WORLD, opts = optionsFor(q, tier);
+      const opts = optionsFor(q, tier);
       card.append(el("blockquote", { class: "saying", lang: q.l || null }, q.q), q.hint ? el("p", { class: "muted" }, q.aw ? "In " + q.hint : "Said in " + q.hint) : null);
-      const svgNS = "http://www.w3.org/2000/svg";
-      const mk = (tag, attrs) => { const n = document.createElementNS(svgNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
-      // Zoom to the pins: their box with a margin, at least twice as wide as tall, inside the world.
-      const xy = opts.map(c => [BK.places[c][1] + 180, 84 - BK.places[c][0]]);
-      let x0 = Math.min(...xy.map(p => p[0])) - 22, x1 = Math.max(...xy.map(p => p[0])) + 22;
-      let y0 = Math.min(...xy.map(p => p[1])) - 16, y1 = Math.max(...xy.map(p => p[1])) + 16;
-      const grow = (a, b, need) => { const extra = Math.max(0, need - (b - a)) / 2; return [a - extra, b + extra]; };
-      [y0, y1] = grow(y0, y1, (x1 - x0) / 2.4); [x0, x1] = grow(x0, x1, (y1 - y0) * 1.6);
-      const fit = (a, b, max) => { const w = Math.min(b - a, max); a = Math.max(0, Math.min(a, max - w)); return [a, a + w]; };
-      [x0, x1] = fit(x0, x1, W.w); [y0, y1] = fit(y0, y1, W.h);
-      const pr = (x1 - x0) / 34; // pin size follows the zoom
-      const svg = mk("svg", { viewBox: `${x0.toFixed(1)} ${y0.toFixed(1)} ${(x1 - x0).toFixed(1)} ${(y1 - y0).toFixed(1)}`, class: "worldmap", role: "img", "aria-label": "World map with " + opts.length + " numbered places" });
-      svg.append(mk("path", { d: W.d, class: "land" }));
+      const { svg, pins } = mapSVG(opts);
       const box = el("div", { class: "answers map-answers" });
       const choose = k => {
         const ok = opts[k] === q.a;
@@ -558,14 +569,10 @@
         pins.forEach((g, j) => { g.classList.add(opts[j] === q.a ? "right" : j === k ? "wrong" : "dim"); g.removeAttribute("tabindex"); });
         finish(ok, opts[k]);
       };
-      const pins = opts.map((c, k) => {
-        const [lat, lon] = BK.places[c], x = lon + 180, y = 84 - lat;
-        const g = mk("g", { class: "pin", tabindex: "0", role: "button", "aria-label": `${k + 1}: ${c}` });
-        g.append(mk("circle", { cx: x, cy: y, r: pr.toFixed(2), "stroke-width": (pr / 5).toFixed(2) }));
-        const t = mk("text", { x, y: (y + pr * 0.38).toFixed(2), "text-anchor": "middle", "font-size": (pr * 1.1).toFixed(2) }); t.textContent = k + 1; g.append(t);
+      pins.forEach((g, k) => {
+        g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
         g.addEventListener("click", () => { if (!box.children[k].disabled) choose(k); });
         g.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && !box.children[k].disabled) { e.preventDefault(); choose(k); } });
-        svg.append(g); return g;
       });
       opts.forEach((c, k) => box.append(el("button", { class: "answer", style: "--tile:" + TILE_COLORS[k % 4], onclick: () => choose(k) }, el("span", { class: "key" }, k + 1), el("span", {}, c))));
       card.append(el("div", { class: "mapwrap" }, svg), box);
@@ -1130,7 +1137,7 @@
   // One count per device per day for opening Little Lotus (the date is kept only on the device).
   try { const today = new Date().toISOString().slice(0, 10); if (store.get("countedDay", "") !== today) { store.set("countedDay", today); count(window.Android ? "open_app" : "open_web"); } } catch (err) {}
 
-  window.CQ = { D, BK, srcText, promptFor, shownText, bookHref, talkCountry, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
+  window.CQ = { D, BK, srcText, promptFor, shownText, bookHref, talkCountry, mapSVG, withYears, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
     store, CHAKRA_COLOR, TILE_COLORS, TYPE_PROMPT, AGES, AGE_NAMES, OPTION_COUNT };
   // "Get app" downloads the Android app, so it only belongs on the website, not inside the app.
   if (window.Android) document.querySelectorAll(".nav-app").forEach(a => a.remove());

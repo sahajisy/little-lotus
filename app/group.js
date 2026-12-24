@@ -86,7 +86,10 @@
   /* ------------------------------------------------------------ questions */
   function makeItems(n) {
     const tier = ctx.state.tier;
-    return C.pickRound(ctx.state.topic, tier, q => q.type !== "order", n).map(q => {
+    // Talk rounds: some of her sentences become map and year questions, as in a quiz on one phone.
+    let qs = C.pickRound(ctx.state.topic, tier, q => q.type !== "order", n);
+    if (ctx.state.topic.kind !== "books") qs = C.withYears(qs, tier);
+    return qs.map(q => {
       const opts = optionsFor(q, tier);
       return { q, opts, right: opts.indexOf(q.a) };
     });
@@ -109,7 +112,8 @@
       el("div", { class: "quizbar nums" }, el("span", {}, `Question ${n} of ${of}`), extra || null),
       el("div", { class: "progress", "aria-hidden": "true" }, el("i", { style: `width:${(n - 1) / of * 100}%` })),
       el("p", { class: "prompt" }, C.promptFor(q)),
-      el("blockquote", { class: "saying big", lang: q.l || "en" }, C.blankedNode(shownText(q))));
+      el("blockquote", { class: "saying big", lang: q.l || "en" }, C.blankedNode(shownText(q))),
+      q.type === "map" ? el("div", { class: "mapwrap stage-map" }, C.mapSVG(it.opts, k => LETTERS[k]).svg) : null);
   }
 
   /* ----------------------------------------------------------- setup page */
@@ -389,6 +393,7 @@
     g.answers.forEach(a => counts[a.a]++);
     const card = questionCard(it, g.i + 1, g.items.length, g.room ? el("span", { class: "muted nums" }, `${g.answers.size} of ${plural(g.players.size, "phone", "phones")} answered`) : null);
     if (it.q.type === "blank") card.querySelector(".saying").replaceChildren(C.blankedNode(it.q.q, it.q.a));
+    card.querySelectorAll(".worldmap .pin").forEach((pin, k) => pin.classList.add(k === it.right ? "right" : "dim"));
     const right = [...g.players.values()].filter(p => p.ok).length;
     card.append(tiles(it, true, g.room ? counts : null), el("div", { class: "reveal" },
       el("div", { class: "verdict ok" }, `The answer is ${LETTERS[it.right]}: “${it.q.a}”`),

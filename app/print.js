@@ -90,7 +90,12 @@
       const chosen = [...actBox.querySelectorAll("input:checked")].map(i => i.id.slice(4));
       const pool = ctx.poolFor(ctx.state.topic, tier);
       const key = ctx.state.lang + ctx.state.topic.kind + ctx.state.topic.name + tier;
-      if (!picked || picked.key !== key) picked = { key, pool: shuffle(pool) };
+      if (!picked || picked.key !== key) {
+        // Talk sheets: a few of her sentences become map and year questions, as in a quiz round.
+        let mixed = shuffle(pool);
+        if (ctx.state.topic.kind !== "books") mixed = C.withYears(mixed.slice(0, 40), tier).concat(mixed.slice(40));
+        picked = { key, pool: mixed };
+      }
       const html = makeSheet(chosen, picked.pool, tier, ctx.state.topic, titleInput.value.trim());
       document.getElementById("sheet").innerHTML = html.html;
       preview.innerHTML = html.html;
@@ -152,8 +157,9 @@
         const items = qs.map((q, i) => {
           const opts = optionsFor(q, tier);
           q._opts = opts;
-          const text = q.type === "blank" ? blanked(q) : q.type === "map" || q.type === "year" ? esc(C.shownText(q)) : "“" + esc(q.s) + "”";
-          return { len: q.s.length + 120, html: `<div class="mcq-item"><div class="qtext"><div><b>${i + 1}.</b> ${prompt[q.type] ? "<i>" + prompt[q.type] + "</i><br>" : ""}${text}</div><div class="opts">${opts.map((o, k) => `<span>${"abcd"[k]}) ${esc(o)}</span>`).join("")}</div><div class="srcline">Source ${src(q)}</div></div><div class="qr">${QR.svg(qrUrl(q), { size: 64 })}${qrLabel(q)}</div></div>`, q };
+          const text = (q.type === "blank" ? blanked(q) : q.type === "map" || q.type === "year" ? esc(C.shownText(q)) : "“" + esc(q.s) + "”")
+            + (q.type === "map" ? `<div class="print-map">${C.mapSVG(opts, k => "abcd"[k]).svg.outerHTML}</div>` : "");
+          return { len: q.s.length + (q.type === "map" ? 520 : 120), html: `<div class="mcq-item"><div class="qtext"><div><b>${i + 1}.</b> ${prompt[q.type] ? "<i>" + prompt[q.type] + "</i><br>" : ""}${text}</div><div class="opts">${opts.map((o, k) => `<span>${"abcd"[k]}) ${esc(o)}</span>`).join("")}</div><div class="srcline">Source ${src(q)}</div></div><div class="qr">${QR.svg(qrUrl(q), { size: 64 })}${qrLabel(q)}</div></div>`, q };
         });
         paginate(items, 1650).forEach((chunk, p, all) => page(all.length > 1 ? `Multiple choice (${p + 1} of ${all.length})` : "Multiple choice",
           p === 0 ? "Choose the word Shri Mataji said. Scan the code beside a question to hear her say it." : "", `<div class="mcq">${chunk.map(x => x.html).join("")}</div>`));
