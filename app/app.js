@@ -27,9 +27,11 @@
     chapter: "Which part of the book is this from?",
     letters: "Build the missing word",
     spot: "One word has been changed. Tap it.",
-    match: "Match each line with its missing word"
+    match: "Match each line with its missing word",
+    map: "Where did Shri Mataji say this?",
+    year: "In which year did Shri Mataji say this?"
   };
-  const promptFor = q => q.b && q.type === "blank" ? "Which word completes this line from the book?" : q.b && q.type === "order" ? "Put the words back in order" : TYPE_PROMPT[q.type];
+  const promptFor = q => q.aw && q.type === "map" ? "Where did this happen?" : q.aw && q.type === "year" ? "In which year did this happen?" : q.b && q.type === "blank" ? "Which word completes this line from the book?" : q.b && q.type === "order" ? "Put the words back in order" : TYPE_PROMPT[q.type];
 
   /* ---------------------------------------------------------------- utils */
   const APP_VERSION = "1.2";
@@ -145,9 +147,20 @@
   const Q = D.questions.concat(BK.questions);
   const bookHref = (b, page, qid) => `#/book/${b}/${page}${qid != null ? "@" + qid : ""}`;
   // A short line naming where a question comes from.
+  // What a question shows before it is answered (map and year questions: the line, with its year or place as a clue).
+  const shownText = q => q.type === "blank" ? q.q : q.type === "map" || q.type === "year" ? q.q + (q.hint ? ` (${q.hint})` : "") : q.s;
+  // Map questions: the answer and other countries, with pins far enough apart to tell apart on a world map.
+  function mapChoices(q, n) {
+    const P = BK.places, at = c => P[c], far = (a, b) => Math.hypot(at(a)[0] - at(b)[0], at(a)[1] - at(b)[1]) >= 18;
+    const out = [q.a];
+    for (const c of shuffle(Object.keys(P))) { if (out.length >= n) break; if (out.every(o => far(o, c))) out.push(c); }
+    return shuffle(out);
+  }
+  const YEAR_MIN = 1970, YEAR_MAX = 2011;
   const srcText = q => q.b ? `${BK.books[q.b].title}, page ${q.p}` : talk(q.t).title + " · " + fmtTime(q.at);
+  const PLACES_TOPIC = "Places and years"; // the book's map and year questions together
   function topicMatches(q, topic) {
-    if (topic && topic.kind === "books") return !!q.b && (topic.name === BK.books[q.b].title || BK.topics[q.x] === topic.name);
+    if (topic && topic.kind === "books") return !!q.b && (topic.name === BK.books[q.b].title || BK.topics[q.x] === topic.name || (topic.name === PLACES_TOPIC && (q.type === "map" || q.type === "year")));
     if (q.b) return false; // "Everything" and the talk topics are the talks
     if (!topic || topic.kind === "all") return true;
     const t = D.talks[q.t];
@@ -233,7 +246,7 @@
     };
     if (state.topicKind === "books") Object.values(BK.books).forEach(b => chips.append(mk({ kind: "books", name: b.title })));
     else chips.append(mk(all));
-    (state.topicKind === "books" ? BK.topics : D.categories[state.topicKind] || []).forEach(name => {
+    (state.topicKind === "books" ? [PLACES_TOPIC, ...BK.topics] : D.categories[state.topicKind] || []).forEach(name => {
       const topic = { kind: state.topicKind, name };
       if (state.lang === "en" || countFor(topic, state.tier) > 0) chips.append(mk(topic));
     });
@@ -346,6 +359,12 @@
       const own = D.talks[q.t][2];
       return shuffle([q.a, ...sample(D.options.puja.filter(p => !own.includes(p)), n - 1)]);
     }
+    if (q.type === "map") return mapChoices(q, n);
+    if (q.type === "year") {
+      // Other years: the answer moved by a few years, written the same way ("1993", or "1989–1994").
+      const shifts = shuffle([-9, -7, -5, -4, -3, 3, 4, 5, 7, 9]).filter(d => q.ys.every(y => y + d >= YEAR_MIN && y + d <= YEAR_MAX)).slice(0, n - 1);
+      return shuffle([q.a, ...shifts.map(d => q.a.replace(/(19|20)\d\d/g, y => String(+y + d)))]);
+    }
     if (q.type === "chapter") return shuffle([q.a, ...sample(BK.topics.filter(t => t !== q.a), n - 1)]);
     if (q.type === "decade") {
       const all = D.options.decade.includes(q.a) ? D.options.decade : D.options.decade.concat(q.a);
@@ -385,7 +404,15 @@
   }
   function roundFor(topic, tier) {
     if (topic.kind !== "books") return pickRound(topic, tier);
-    return mixTypes(pickRound(topic, tier, null, ROUND_SIZE[tier] + (tier ? 2 : 0)), tier);
+    const qs = pickRound(topic, tier, null, ROUND_SIZE[tier] + (tier ? 2 : 0));
+    // At least one map and one year question when the topic has them, in place of a "which part" or word question.
+    for (const type of ["map", "year"]) {
+      if (qs.some(q => q.type === type)) continue;
+      const extra = poolFor(topic, tier).filter(q => q.type === type && !qs.includes(q));
+      const out = qs.findIndex(q => q.type === "chapter") >= 0 ? qs.findIndex(q => q.type === "chapter") : qs.map(q => q.type).lastIndexOf("blank");
+      if (extra.length && out >= 0) qs.splice(out, 1, sample(extra, 1)[0]);
+    }
+    return mixTypes(shuffle(qs), tier);
   }
 
   function startQuiz() {
@@ -464,6 +491,63 @@
         finish(t.hit, t.w);
       } }, t.w), " "));
       card.append(box);
+    } else if (q.type === "map") {
+      // A world map with numbered pins; tap a pin or its button.
+      const W = window.SY_WORLD, opts = optionsFor(q, tier);
+      card.append(el("blockquote", { class: "saying" }, q.q), q.hint ? el("p", { class: "muted" }, q.aw ? "In " + q.hint : "Said in " + q.hint) : null);
+      const svgNS = "http://www.w3.org/2000/svg";
+      const mk = (tag, attrs) => { const n = document.createElementNS(svgNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+      // Zoom to the pins: their box with a margin, at least twice as wide as tall, inside the world.
+      const xy = opts.map(c => [BK.places[c][1] + 180, 84 - BK.places[c][0]]);
+      let x0 = Math.min(...xy.map(p => p[0])) - 22, x1 = Math.max(...xy.map(p => p[0])) + 22;
+      let y0 = Math.min(...xy.map(p => p[1])) - 16, y1 = Math.max(...xy.map(p => p[1])) + 16;
+      const grow = (a, b, need) => { const extra = Math.max(0, need - (b - a)) / 2; return [a - extra, b + extra]; };
+      [y0, y1] = grow(y0, y1, (x1 - x0) / 2.4); [x0, x1] = grow(x0, x1, (y1 - y0) * 1.6);
+      const fit = (a, b, max) => { const w = Math.min(b - a, max); a = Math.max(0, Math.min(a, max - w)); return [a, a + w]; };
+      [x0, x1] = fit(x0, x1, W.w); [y0, y1] = fit(y0, y1, W.h);
+      const pr = (x1 - x0) / 34; // pin size follows the zoom
+      const svg = mk("svg", { viewBox: `${x0.toFixed(1)} ${y0.toFixed(1)} ${(x1 - x0).toFixed(1)} ${(y1 - y0).toFixed(1)}`, class: "worldmap", role: "img", "aria-label": "World map with " + opts.length + " numbered places" });
+      svg.append(mk("path", { d: W.d, class: "land" }));
+      const box = el("div", { class: "answers map-answers" });
+      const choose = k => {
+        const ok = opts[k] === q.a;
+        [...box.children].forEach((b, j) => { b.disabled = true; b.classList.add(opts[j] === q.a ? "right" : j === k ? "wrong" : "dim"); });
+        pins.forEach((g, j) => { g.classList.add(opts[j] === q.a ? "right" : j === k ? "wrong" : "dim"); g.removeAttribute("tabindex"); });
+        finish(ok, opts[k]);
+      };
+      const pins = opts.map((c, k) => {
+        const [lat, lon] = BK.places[c], x = lon + 180, y = 84 - lat;
+        const g = mk("g", { class: "pin", tabindex: "0", role: "button", "aria-label": `${k + 1}: ${c}` });
+        g.append(mk("circle", { cx: x, cy: y, r: pr.toFixed(2), "stroke-width": (pr / 5).toFixed(2) }));
+        const t = mk("text", { x, y: (y + pr * 0.38).toFixed(2), "text-anchor": "middle", "font-size": (pr * 1.1).toFixed(2) }); t.textContent = k + 1; g.append(t);
+        g.addEventListener("click", () => { if (!box.children[k].disabled) choose(k); });
+        g.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && !box.children[k].disabled) { e.preventDefault(); choose(k); } });
+        svg.append(g); return g;
+      });
+      opts.forEach((c, k) => box.append(el("button", { class: "answer", style: "--tile:" + TILE_COLORS[k % 4], onclick: () => choose(k) }, el("span", { class: "key" }, k + 1), el("span", {}, c))));
+      card.append(el("div", { class: "mapwrap" }, svg), box);
+    } else if (q.type === "year") {
+      // Slide to the year; within a year counts.
+      card.append(el("blockquote", { class: "saying" }, q.q), q.hint ? el("p", { class: "muted" }, q.aw ? q.hint : "Said at " + q.hint) : null);
+      let v = 1990;
+      const show = el("output", { class: "year-show nums", "aria-live": "polite" }, String(v));
+      const range = el("input", { type: "range", class: "year-range", min: YEAR_MIN, max: YEAR_MAX, step: 1, value: v, "aria-label": "Year" });
+      const set = n => { v = Math.max(YEAR_MIN, Math.min(YEAR_MAX, n)); range.value = v; show.textContent = v; };
+      range.addEventListener("input", () => set(+range.value));
+      const check = el("button", { class: "btn accent" }, "Check");
+      check.onclick = () => {
+        const off = Math.min(...q.ys.map(y => Math.abs(y - v)));
+        range.disabled = true; check.hidden = true; [...card.querySelectorAll(".year-step")].forEach(b => b.disabled = true);
+        finish(off <= 1, String(v));
+      };
+      card.append(el("div", { class: "year-pick" },
+        show,
+        el("div", { class: "row year-row" },
+          el("button", { class: "btn ghost small year-step", "aria-label": "One year earlier", onclick: () => set(v - 1) }, "−"),
+          range,
+          el("button", { class: "btn ghost small year-step", "aria-label": "One year later", onclick: () => set(v + 1) }, "+")),
+        el("div", { class: "spread muted nums year-ends" }, el("span", {}, YEAR_MIN), el("span", {}, YEAR_MAX))),
+        el("div", { class: "row" }, check));
     } else if (q.type === "match") {
       // Three lines, three words: tap a line, then the word that fills it.
       const words = shuffle(q.items.map(it => it.a));
@@ -564,9 +648,10 @@
 
   function showReveal(box, q, ok, chosen) {
     const right = q.type === "order" || q.type === "match" ? "" : q.a;
-    const wrong = q.type === "spot" ? `The changed word was “${q.swap}”. The book says “${q.a}”` : q.type === "match" ? "Here are the right words" : right ? `The answer is “${right}”` : q.b ? "Here is how the book says it" : "Here is how she said it";
+    const exact = q.type === "year" && q.ys.includes(+chosen);
+    const wrong = q.type === "year" ? `It was ${q.a}. You chose ${chosen}` : q.type === "spot" ? `The changed word was “${q.swap}”. The book says “${q.a}”` : q.type === "match" ? "Here are the right words" : right ? `The answer is “${right}”` : q.b ? "Here is how the book says it" : "Here is how she said it";
     box.replaceChildren(
-      el("div", { class: "verdict " + (ok ? "ok" : "no") }, ok ? (quiz.tier === 0 ? "Yes! Well done!" : q.type === "spot" ? `Right! The book says “${q.a}”` : "Right!") : wrong),
+      el("div", { class: "verdict " + (ok ? "ok" : "no") }, ok ? (quiz.tier === 0 ? "Yes! Well done!" : q.type === "year" ? (exact ? `Right! ${q.a}` : `Close enough! It was ${q.a}`) : q.type === "spot" ? `Right! The book says “${q.a}”` : "Right!") : wrong),
       ...(q.type === "match" ? q.items.flatMap(it => [el("blockquote", { class: "quote book" }, it.s), sourceBlock(it)]) : [el("blockquote", { class: "quote" + (q.b ? " book" : "") }, q.s), sourceBlock(q)]),
       el("div", { class: "row" }, el("button", { class: "btn accent", onclick: next, autofocus: true }, quiz.i + 1 < quiz.qs.length ? "Next question" : "See my result")));
     box.hidden = false;
@@ -1001,7 +1086,7 @@
   // One count per device per day for opening Little Lotus (the date is kept only on the device).
   try { const today = new Date().toISOString().slice(0, 10); if (store.get("countedDay", "") !== today) { store.set("countedDay", today); count(window.Android ? "open_app" : "open_web"); } } catch (err) {}
 
-  window.CQ = { D, BK, srcText, promptFor, bookHref, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
+  window.CQ = { D, BK, srcText, promptFor, shownText, bookHref, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
     store, CHAKRA_COLOR, TILE_COLORS, TYPE_PROMPT, AGES, AGE_NAMES, OPTION_COUNT };
   // "Get app" downloads the Android app, so it only belongs on the website, not inside the app.
   if (window.Android) document.querySelectorAll(".nav-app").forEach(a => a.remove());

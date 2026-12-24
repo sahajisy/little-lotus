@@ -91,7 +91,7 @@
       return { q, opts, right: opts.indexOf(q.a) };
     });
   }
-  const shownText = q => q.type === "blank" ? q.q : q.s;
+  const shownText = C.shownText;
   const tileColor = (it, k) => it.q.type === "blank" && it.q.g === "chakra" && C.CHAKRA_COLOR[it.opts[k]] ? C.CHAKRA_COLOR[it.opts[k]] : C.TILE_COLORS[k % 4];
 
   // The answer tiles as the room sees them. After the answer: the right one marked, and how many phones chose each.

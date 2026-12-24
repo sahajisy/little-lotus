@@ -82,6 +82,105 @@ BOOK = {
     "first_page": 5,
 }
 
+# Map questions: where each country's pin goes (latitude, longitude), and the names the book uses for them.
+COUNTRIES = {
+    "India": (21, 78), "Italy": (42.5, 12.5), "United Kingdom": (52.5, -1.5), "USA": (39, -98), "Austria": (47.5, 14.5),
+    "France": (46.5, 2.5), "Germany": (51, 10), "Spain": (40, -3.7), "Australia": (-25, 134), "Switzerland": (46.8, 8.2),
+    "Turkey": (39, 35), "Nepal": (28.2, 84), "Colombia": (4, -73), "Brazil": (-14, -51), "Romania": (46, 25),
+    "Canada": (56, -106), "Russia": (58, 45), "China": (35, 104),
+}
+ALIAS = {"England": "United Kingdom", "London": "United Kingdom", "UK": "United Kingdom", "Chelsham Road": "United Kingdom",
+         "Vienna": "Austria", "Vienna Ashram": "Austria", "New Delhi": "India", "Bombay": "India", "Italia": "Italy",
+         "Philadelphia": "USA", "New York": "USA", "American Tour": "USA", "Melbourne": "Australia", "Columbia": "Colombia"}
+
+
+# Words that would give a map question's answer away.
+LEAK = {"India": r"India", "Italy": r"Ital", "United Kingdom": r"Engl|Brit|London|U\.?K\b", "USA": r"Americ|U\.?S\.?A|New York|United States",
+        "Austria": r"Austria|Vienn", "France": r"Fran|Paris", "Germany": r"German", "Spain": r"Spain|Spanish", "Australia": r"Australia",
+        "Switzerland": r"Swiss|Switz", "Turkey": r"Turk", "Nepal": r"Nepal", "Colombia": r"Colomb|Columb", "Brazil": r"Brazil",
+        "Romania": r"Roman", "Canada": r"Canad", "Russia": r"Russia|Moscow|USSR", "China": r"Chin"}
+
+
+def country_of(place):
+    """The country of a place as the book writes it ("Cabella Ligure, Italy"), or None."""
+    for part in reversed([x.strip() for x in place.split(",")]):
+        name = ALIAS.get(part, part)
+        if name in COUNTRIES:
+            return name
+    return None
+
+
+# A quote followed by its attribution: "…" H.H. Shri Mataji, Fregene, Italy, 08.05.1988
+ATTRIB = re.compile(r"([”\"])\s*(?:H\.\s?H\.\s?)?Shri Mataji\s?,\s*([^\"“”]{3,80}?),\s*\d{1,2}[./]\d{1,2}[./]((?:19|20)\d\d)")
+# An entry of the awards list: "Romania 1995: Awarded Honorary Doctorate in Cognitive Science."
+AWARD = re.compile(r"^([^:]{3,80}?(?:19|20)\d\d[^:]{0,40}?)\s?:\s(.+)$")
+AWARD_PAGES = (158, 159)
+
+
+def placed_questions(pages, topics, seen):
+    """Map and year questions: her quotes that the book dates and places, and the awards list."""
+    out, turn = [], 0
+    for page, paras in pages.items():
+        topic = topic_at(page)
+        if not topic:
+            continue
+        for t in paras:
+            items = []
+            for m in ATTRIB.finditer(t):
+                close = m.start(1)
+                opener = "“" if m.group(1) == "”" else '"'
+                start = t.rfind(opener, 0, close)
+                quote = t[start:close + 1] if start >= 0 else ""
+                if start < 0 or len(quote.split()) > 100:
+                    # A long quote, or one that began in an earlier paragraph: show its last sentences, as printed.
+                    body = t[max(start + 1, 0):close].strip()
+                    cuts = [0] + [mm.end() for mm in SPLIT.finditer(body)]
+                    keep = len(cuts) - 1
+                    while keep > 0 and len(body[cuts[keep - 1]:].split()) <= 50:
+                        keep -= 1
+                    excerpt = body[cuts[keep]:]
+                    if len(excerpt.split()) > 60:
+                        continue
+                    quote = "…" + excerpt + t[close]
+                    start = max(start, 0)
+                words = quote.split()
+                if len(words) < 6 or not mostly_english(words):
+                    continue
+                items.append({"q": quote, "s": t[start:m.end()], "where": m.group(2).strip(), "years": [int(m.group(3))], "n": len(words)})
+            if page in AWARD_PAGES:
+                m = AWARD.match(t)
+                if m:
+                    prefix, what = m.group(1), m.group(2)
+                    ys = [int(y) for y in re.findall(r"(?:19|20)\d\d", prefix)]
+                    rng = re.search(r"((?:19|20)\d\d)\s?[-–]\s?((?:19|20)\d\d)", prefix)
+                    if rng:
+                        ys = list(range(int(rng.group(1)), int(rng.group(2)) + 1))
+                    where = re.sub(r"[\s,]*\b(?:19|20)\d\d\b.*$", "", prefix).strip(" ,")
+                    items.append({"q": what, "s": t, "where": where, "years": ys, "n": len(what.split()), "award": True})
+            for it in items:
+                c = country_of(it["where"])
+                norm = re.sub(r"\W+", " ", it["s"].lower()).strip()
+                if norm in seen:
+                    continue
+                seen.add(norm)
+                base = {"q": it["q"], "s": it["s"], "b": BOOK["id"], "p": page, "x": topics.index(topic), "n": it["n"]}
+                if it.get("award"):
+                    base["aw"] = 1  # an entry of the awards list, not something she said
+                turn += 1
+                if c and re.search(LEAK[c], it["q"], re.I):
+                    c = None  # the line names its own country: ask for the year instead
+                years_leak = any(str(y) in it["q"] for y in it["years"])
+                if years_leak and not c:
+                    continue
+                if c and (turn % 2 or not it["years"] or years_leak):
+                    out.append(dict(base, type="map", a=c, hint=str(it["years"][0]) if it["years"] else "", tier=max(1, len_tier(it["n"]))))
+                elif it["years"]:
+                    ys = it["years"]
+                    out.append(dict(base, type="year", a=str(ys[0]) if len(ys) == 1 else f"{ys[0]}–{ys[-1]}" if ys == list(range(ys[0], ys[-1] + 1)) else " and ".join(map(str, ys)),
+                                    ys=ys, hint=it["where"], tier=max(2, len_tier(it["n"]))))
+    return out
+
+
 DECOR = re.compile(r"z{6,}|^\s*\d{1,3}\s*$|^\s*Nirmal Fragrance\s*$")
 HER_LABEL = re.compile(r"^(?:H\.H\.\s?)?Shri Mataji\s?:\s*")
 # Not a plain sentence: brackets, links, another speaker's label, a dated caption or heading, a numbered list item.
@@ -215,11 +314,16 @@ def main(pdf):
                 by_type[q["type"] + (":" + q["g"] if "g" in q else "")] += 1
                 per_topic[topic] += 1
 
+    for q in placed_questions(pages, topics, seen):
+        questions.append(q)
+        by_type[q["type"]] += 1
+        per_topic[topics[q["x"]]] += 1
+
     book = {k: BOOK[k] for k in ("title", "by", "source")}
     book["pages"] = len(raw) - (1 if not raw[-1].strip() else 0)
     book["topics"] = [[t, s] for s, t in BOOK["topics"] if t]
     book["contents"] = [list(c) for c in BOOK["contents"]]
-    out = {"books": {BOOK["id"]: book}, "topics": topics, "questions": questions}
+    out = {"books": {BOOK["id"]: book}, "topics": topics, "places": COUNTRIES, "questions": questions}
     (ROOT / "app" / "books.js").write_text("window.SY_BOOKS = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
     (ROOT / "app" / "books").mkdir(exist_ok=True)
     (ROOT / "app" / "books" / (BOOK["id"] + ".js")).write_text(

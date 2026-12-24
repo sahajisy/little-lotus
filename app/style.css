@@ -562,3 +562,21 @@ html.ready body { transition: background-color .45s ease, color .45s ease; }
 .toc-row .date { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: .88rem; min-width: 3.5em; }
 .toc-row a { flex: 1; font-weight: 700; }
 .toc-row .btn { flex: none; }
+/* Map and year questions. */
+.mapwrap { border-radius: var(--r-sm); background: var(--breeze-soft); padding: 6px; overflow: hidden; }
+.worldmap { display: block; width: 100%; height: auto; }
+.worldmap .land { fill: var(--card); stroke: var(--line); stroke-width: .35; vector-effect: non-scaling-stroke; }
+.worldmap .pin { cursor: pointer; outline: none; }
+.worldmap .pin circle { fill: var(--ink); stroke: var(--card); transition: transform .15s; transform-box: fill-box; transform-origin: center; }
+.worldmap .pin text { fill: var(--card); font-family: var(--body); font-weight: 800; pointer-events: none; }
+.worldmap .pin:hover circle, .worldmap .pin:focus-visible circle { transform: scale(1.2); }
+.worldmap .pin.right circle { fill: var(--good); transform: scale(1.2); }
+.worldmap .pin.wrong circle { fill: var(--bad); }
+.worldmap .pin.dim { opacity: .35; }
+.map-answers .answer { min-height: 52px; }
+.year-pick { display: grid; gap: 6px; justify-items: center; padding: 8px 0; }
+.year-show { font: var(--display-weight, 800) 2.6rem/1 var(--display); }
+.year-row { width: 100%; flex-wrap: nowrap; align-items: center; }
+.year-range { flex: 1; min-width: 0; accent-color: var(--breeze, var(--ink)); height: 36px; }
+.year-ends { width: 100%; font-size: .8rem; padding: 0 52px; }
+.year-step { min-width: 44px; font-size: 1.2rem; }

@@ -148,11 +148,11 @@
       }
       if (act === "mcq") {
         const qs = take(q => q.type !== "order", SIZES.mcq[tier]);
-        const prompt = { blank: "", puja: "At which puja did she say this?", decade: "In which decade did she say this?", chapter: "Which part of the book is this from?" };
+        const prompt = { blank: "", puja: "At which puja did she say this?", decade: "In which decade did she say this?", chapter: "Which part of the book is this from?", map: "In which country?", year: "In which year?" };
         const items = qs.map((q, i) => {
           const opts = optionsFor(q, tier);
           q._opts = opts;
-          const text = q.type === "blank" ? blanked(q) : "“" + esc(q.s) + "”";
+          const text = q.type === "blank" ? blanked(q) : q.type === "map" || q.type === "year" ? esc(C.shownText(q)) : "“" + esc(q.s) + "”";
           return { len: q.s.length + 120, html: `<div class="mcq-item"><div class="qtext"><div><b>${i + 1}.</b> ${prompt[q.type] ? "<i>" + prompt[q.type] + "</i><br>" : ""}${text}</div><div class="opts">${opts.map((o, k) => `<span>${"abcd"[k]}) ${esc(o)}</span>`).join("")}</div><div class="srcline">Source ${src(q)}</div></div><div class="qr">${QR.svg(qrUrl(q), { size: 64 })}${qrLabel(q)}</div></div>`, q };
         });
         paginate(items, 1650).forEach((chunk, p, all) => page(all.length > 1 ? `Multiple choice (${p + 1} of ${all.length})` : "Multiple choice",
