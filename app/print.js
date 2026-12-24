@@ -6,6 +6,11 @@
   "use strict";
   const C = window.CQ;
   const { el, shuffle, sample, talk, ytShort, fmtTime, niceDate, optionsFor, AGES, AGE_NAMES } = C;
+  // Book questions: the QR code opens that page of the book on the website, instead of a moment of a video.
+  const SITE = "https://little-lotus.sahajbalgunde.com/";
+  const qrUrl = q => q.b ? SITE + C.bookHref(q.b, q.p) : ytShort(q.t, q.at);
+  const qrLabel = q => q.b ? "Read" : "Listen";
+  const titleOf = q => q.b ? C.srcText(q) : talk(q.t).title;
 
   const ACTIVITIES = [
     { id: "colour", name: "Colour the chakras", desc: "Chakra drawing with her words and QR codes", tiers: [0, 1] },
@@ -106,8 +111,8 @@
     const sources = []; // {id, at, n}
     const srcIndex = {};
     const src = q => {
-      const k = q.t + "@" + q.at;
-      if (!(k in srcIndex)) { srcIndex[k] = sources.length + 1; sources.push({ id: q.t, at: q.at, n: sources.length + 1 }); }
+      const k = q.b ? q.b + "#" + q.p : q.t + "@" + q.at;
+      if (!(k in srcIndex)) { srcIndex[k] = sources.length + 1; sources.push({ q, id: q.t, at: q.at, n: sources.length + 1 }); }
       return srcIndex[k];
     };
     const used = new Set(), answerCount = {};
@@ -130,7 +135,7 @@
     for (const act of chosen) {
       if (act === "colour") {
         const qs = take(q => q.type === "blank" && q.g === "chakra" && q.n <= 22, 4);
-        const notes = qs.map(q => `<div class="note"><div><b>${esc(q.a)}</b><br>“${esc(q.s)}”<div class="srcline">Source ${src(q)} · ${esc(talk(q.t).title)}</div></div>${QR.svg(ytShort(q.t, q.at), { size: 60 })}</div>`).join("");
+        const notes = qs.map(q => `<div class="note"><div><b>${esc(q.a)}</b><br>“${esc(q.s)}”<div class="srcline">Source ${src(q)} · ${esc(titleOf(q))}</div></div>${QR.svg(qrUrl(q), { size: 60 })}</div>`).join("");
         page("Colour the chakras", tier === 0 ? "Colour each chakra. Ask a grown-up to read Shri Mataji's words to you, or scan the code to hear her." : "Colour each chakra and read what Shri Mataji said. Scan a code to hear her say it.",
           `<div class="colour">${chakraSVG()}<div class="notes">${notes || "<p>No chakra sentences in this topic for this age.</p>"}</div></div>`);
       }
@@ -138,17 +143,17 @@
         const qs = take(q => q.type === "blank" && q.n <= (tier === 0 ? 14 : 12), SIZES.trace[tier]);
         const items = qs.map(q => tier === 0
           ? `<div class="trace-item"><div>“${esc(q.s)}” <span class="srcline">Source ${src(q)}</span></div><div class="trace-line">${esc(q.a)} &nbsp; ${esc(q.a)} &nbsp; ${esc(q.a)}</div></div>`
-          : `<div class="trace-item"><div class="srcline">Source ${src(q)} · ${esc(talk(q.t).title)}</div><div class="trace-line">${esc(q.s)}</div><div class="trace-line empty">.</div></div>`).join("");
+          : `<div class="trace-item"><div class="srcline">Source ${src(q)} · ${esc(titleOf(q))}</div><div class="trace-line">${esc(q.s)}</div><div class="trace-line empty">.</div></div>`).join("");
         page(tier === 0 ? "Trace the word" : "Trace her words", tier === 0 ? "Trace the word Shri Mataji used. Say it out loud." : "Trace Shri Mataji's words, then write them again on the empty line.", `<div class="trace">${items}</div>`);
       }
       if (act === "mcq") {
         const qs = take(q => q.type !== "order", SIZES.mcq[tier]);
-        const prompt = { blank: "", puja: "At which puja did she say this?", decade: "In which decade did she say this?" };
+        const prompt = { blank: "", puja: "At which puja did she say this?", decade: "In which decade did she say this?", chapter: "Which part of the book is this from?" };
         const items = qs.map((q, i) => {
           const opts = optionsFor(q, tier);
           q._opts = opts;
           const text = q.type === "blank" ? blanked(q) : "“" + esc(q.s) + "”";
-          return { len: q.s.length + 120, html: `<div class="mcq-item"><div class="qtext"><div><b>${i + 1}.</b> ${prompt[q.type] ? "<i>" + prompt[q.type] + "</i><br>" : ""}${text}</div><div class="opts">${opts.map((o, k) => `<span>${"abcd"[k]}) ${esc(o)}</span>`).join("")}</div><div class="srcline">Source ${src(q)}</div></div><div class="qr">${QR.svg(ytShort(q.t, q.at), { size: 64 })}Listen</div></div>`, q };
+          return { len: q.s.length + 120, html: `<div class="mcq-item"><div class="qtext"><div><b>${i + 1}.</b> ${prompt[q.type] ? "<i>" + prompt[q.type] + "</i><br>" : ""}${text}</div><div class="opts">${opts.map((o, k) => `<span>${"abcd"[k]}) ${esc(o)}</span>`).join("")}</div><div class="srcline">Source ${src(q)}</div></div><div class="qr">${QR.svg(qrUrl(q), { size: 64 })}${qrLabel(q)}</div></div>`, q };
         });
         paginate(items, 1650).forEach((chunk, p, all) => page(all.length > 1 ? `Multiple choice (${p + 1} of ${all.length})` : "Multiple choice",
           p === 0 ? "Choose the word Shri Mataji said. Scan the code beside a question to hear her say it." : "", `<div class="mcq">${chunk.map(x => x.html).join("")}</div>`));
@@ -217,17 +222,19 @@
       if (act === "reflect") {
         const qs = take(q => q.n >= 14 && q.n <= 45 && q.type !== "order", SIZES.reflect[tier]);
         if (qs.length) page("Reflect and write", "Read Shri Mataji's words slowly. Listen to the moment with the QR code. Then write what they mean to you in your own life and meditation.",
-          qs.map(q => `<div class="trace-item"><div class="mcq-item"><div class="qtext"><div>“${esc(q.s)}”</div><div class="srcline">Source ${src(q)} · ${esc(talk(q.t).title)}</div></div><div class="qr">${QR.svg(ytShort(q.t, q.at), { size: 64 })}Listen</div></div>${'<div class="writeline"></div>'.repeat(5)}</div>`).join(""));
+          qs.map(q => `<div class="trace-item"><div class="mcq-item"><div class="qtext"><div>“${esc(q.s)}”</div><div class="srcline">Source ${src(q)} · ${esc(titleOf(q))}</div></div><div class="qr">${QR.svg(qrUrl(q), { size: 64 })}${qrLabel(q)}</div></div>${'<div class="writeline"></div>'.repeat(5)}</div>`).join(""));
       }
     }
 
     if (chosen.includes("key") && keys.length) page("Answer key", "", `<div class="key">${keys.join("")}</div>`, { who: false });
     if (chosen.includes("sources") && sources.length) {
       const items = sources.map(s => {
+        if (s.q.b) { const url = qrUrl(s.q), b = C.BK.books[s.q.b];
+          return { len: 260, html: `<div class="src">${QR.svg(url, { size: 72 })}<div><b>${s.n}. ${esc(b.title)}</b><br>Page ${s.q.p} · ${esc(C.BK.topics[s.q.x])}<br><code>${esc(url)}</code></div></div>` }; }
         const t = talk(s.id); const url = ytShort(s.id, s.at);
         return { len: 260, html: `<div class="src">${QR.svg(url, { size: 72 })}<div><b>${s.n}. ${esc(t.title)}</b><br>${esc(niceDate(t.date))}${t.date ? " · " : ""}at ${fmtTime(s.at)}<br><code>${esc(url)}</code></div></div>` };
       });
-      paginate(items, 4200).forEach((chunk, p, all) => page(all.length > 1 ? `Sources (${p + 1} of ${all.length})` : "Sources", p === 0 ? "Scan a code to watch Shri Mataji say these words, at that moment of the talk." : "", `<div class="sources">${chunk.map(x => x.html).join("")}</div>`, { who: false }));
+      paginate(items, 4200).forEach((chunk, p, all) => page(all.length > 1 ? `Sources (${p + 1} of ${all.length})` : "Sources", p === 0 ? (sources.some(x => x.q.b) ? "Scan a code to read the page of the book." : "Scan a code to watch Shri Mataji say these words, at that moment of the talk.") : "", `<div class="sources">${chunk.map(x => x.html).join("")}</div>`, { who: false }));
     }
 
     const total = pages.length;

@@ -540,3 +540,25 @@ html.ready body { transition: background-color .45s ease, color .45s ease; }
   background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; box-shadow: var(--shadow); font-weight: 700; }
 @media (max-width: 720px) { .update-bar { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); } }
 @media print { .update-bar { display: none !important; } }
+
+/* Book quizzes: build the word, spot the change, match up; and the book reader. */
+.words.letters { justify-content: center; }
+.words.letters .word { min-width: 44px; min-height: 44px; font-size: 1.25rem; text-align: center; }
+.saying.spot { display: block; line-height: 2.3; }
+.saying.spot .word { font: inherit; padding: 2px 6px; margin: 1px 0; background: transparent; box-shadow: inset 0 -2px 0 var(--line); cursor: pointer; }
+.saying.spot .word:hover:not(:disabled) { background: var(--breeze-soft); }
+.saying.spot .word.right { background: color-mix(in srgb, var(--good) 22%, transparent); box-shadow: inset 0 0 0 2px var(--good); }
+.saying.spot .word.wrong { text-decoration: line-through; box-shadow: inset 0 0 0 2px var(--bad, #C2384F); }
+.match-lines { display: grid; gap: 8px; }
+.match-line { display: block; text-align: left; width: 100%; font: inherit; line-height: 1.5; color: var(--ink); background: var(--paper); border: 2px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; cursor: pointer; }
+.match-line.on { border-color: var(--breeze, var(--ink)); box-shadow: 0 0 0 2px var(--breeze-soft); }
+.match-line.right { border-color: var(--good); cursor: default; }
+.match-line.wrong { border-color: var(--bad, #C2384F); cursor: default; }
+.reader.book { gap: 14px; }
+.reader.book p { margin: 0; line-height: 1.7; max-width: 70ch; }
+.reader.book mark { padding: 0 2px; border-radius: 3px; }
+.quote.book::before { content: "From the book"; }
+.toc-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.toc-row .date { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: .88rem; min-width: 3.5em; }
+.toc-row a { flex: 1; font-weight: 700; }
+.toc-row .btn { flex: none; }

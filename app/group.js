@@ -108,7 +108,7 @@
     return el("section", { class: "card stage" },
       el("div", { class: "quizbar nums" }, el("span", {}, `Question ${n} of ${of}`), extra || null),
       el("div", { class: "progress", "aria-hidden": "true" }, el("i", { style: `width:${(n - 1) / of * 100}%` })),
-      el("p", { class: "prompt" }, C.TYPE_PROMPT[q.type]),
+      el("p", { class: "prompt" }, C.promptFor(q)),
       el("blockquote", { class: "saying big", lang: q.l || "en" }, C.blankedNode(shownText(q))));
   }
 
@@ -256,12 +256,13 @@
       return Object.assign(base, { ph: "end", res, top: standings(g).slice(0, 3).map(p => ({ name: p.name, total: p.score })) });
     }
     const it = g.items[g.i], q = it.q;
-    const common = { n: g.i + 1, of: g.items.length, q: g.i, prompt: C.TYPE_PROMPT[q.type], lang: q.l || "en", opts: it.opts.map(vtt) };
+    const common = { n: g.i + 1, of: g.items.length, q: g.i, prompt: C.promptFor(q), lang: q.l || "en", opts: it.opts.map(vtt) };
     if (g.phase === "q") return Object.assign(base, common, { ph: "q", text: vtt(shownText(q)), secs: g.secs, left: Math.max(1, Math.round((g.deadline - Date.now()) / 1000)) });
     g.players.forEach(p => { res[p.id] = { ok: !!p.ok, pts: p.gain || 0, total: p.score, rank: pl[p.id], ans: p.answered }; });
     // Where and when she said it, as the big screen shows it.
-    const t = C.talk(q.t);
-    const src = { title: vtt(t.title), date: C.niceDate(t.date) || "Date unknown", at: C.fmtTime(q.at), url: C.ytLink(q.t, q.at) };
+    const t = q.b ? null : C.talk(q.t);
+    const src = q.b ? { title: C.BK.books[q.b].title, date: C.BK.topics[q.x] + " · page " + q.p, at: "", book: true }
+      : { title: vtt(t.title), date: C.niceDate(t.date) || "Date unknown", at: C.fmtTime(q.at), url: C.ytLink(q.t, q.at) };
     return Object.assign(base, common, { ph: "r", text: vtt(q.s), right: it.right, res, src });
   }
   // Sends the players' screen. Sends go one after another, so a slow network can't reorder them.
@@ -392,7 +393,7 @@
     card.append(tiles(it, true, g.room ? counts : null), el("div", { class: "reveal" },
       el("div", { class: "verdict ok" }, `The answer is ${LETTERS[it.right]}: “${it.q.a}”`),
       g.room && g.players.size ? el("p", { class: "muted nums" }, `${right} of ${plural(g.players.size, "phone", "phones")} got it right`) : null,
-      el("blockquote", { class: "quote", lang: it.q.l || "en" }, it.q.s),
+      el("blockquote", { class: "quote" + (it.q.b ? " book" : ""), lang: it.q.l || "en" }, it.q.s),
       C.sourceBlock(it.q)));
     if (g.teams.length) {
       card.append(el("h3", {}, "Which teams held up the right card?"),

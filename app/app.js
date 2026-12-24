@@ -23,8 +23,13 @@
     blank: "Which word did Shri Mataji say?",
     order: "Put her words back in order",
     puja: "At which puja did Shri Mataji say this?",
-    decade: "In which decade did Shri Mataji say this?"
+    decade: "In which decade did Shri Mataji say this?",
+    chapter: "Which part of the book is this from?",
+    letters: "Build the missing word",
+    spot: "One word has been changed. Tap it.",
+    match: "Match each line with its missing word"
   };
+  const promptFor = q => q.b && q.type === "blank" ? "Which word completes this line from the book?" : q.b && q.type === "order" ? "Put the words back in order" : TYPE_PROMPT[q.type];
 
   /* ---------------------------------------------------------------- utils */
   const APP_VERSION = "1.2";
@@ -134,8 +139,16 @@
   }
 
   /* -------------------------------------------------------------- indexes */
-  const Q = D.questions;
+  // Books (books.js): their questions join the bank, numbered after the talk questions.
+  const BK = window.SY_BOOKS || { books: {}, topics: [], questions: [] };
+  BK.questions.forEach((q, i) => { q.id = D.questions.length + i; });
+  const Q = D.questions.concat(BK.questions);
+  const bookHref = (b, page, qid) => `#/book/${b}/${page}${qid != null ? "@" + qid : ""}`;
+  // A short line naming where a question comes from.
+  const srcText = q => q.b ? `${BK.books[q.b].title}, page ${q.p}` : talk(q.t).title + " · " + fmtTime(q.at);
   function topicMatches(q, topic) {
+    if (topic && topic.kind === "books") return !!q.b && (topic.name === BK.books[q.b].title || BK.topics[q.x] === topic.name);
+    if (q.b) return false; // "Everything" and the talk topics are the talks
     if (!topic || topic.kind === "all") return true;
     const t = D.talks[q.t];
     if (topic.kind === "pujas") return t[2].includes(topic.name);
@@ -201,7 +214,7 @@
 
   function topicPicker(onChange) {
     const box = el("div", { class: "card" });
-    const kinds = [["pujas", "Pujas"], ["events", "Events"], ["chakras", "Chakras"]];
+    const kinds = [["pujas", "Pujas"], ["events", "Events"], ["chakras", "Chakras"], ...(BK.topics.length ? [["books", "Books"]] : [])];
     const seg = el("div", { class: "seg", role: "group", "aria-label": "Topic type" });
     kinds.forEach(([k, label]) => seg.append(el("button", {
       "aria-pressed": String(state.topicKind === k),
@@ -218,8 +231,9 @@
       }, topic.kind === "chakras" ? el("span", { class: "dot", style: "--dot:" + CHAKRA_COLOR[topic.name] }) : null,
         topic.name, el("small", {}, n.toLocaleString()));
     };
-    chips.append(mk(all));
-    D.categories[state.topicKind].forEach(name => {
+    if (state.topicKind === "books") Object.values(BK.books).forEach(b => chips.append(mk({ kind: "books", name: b.title })));
+    else chips.append(mk(all));
+    (state.topicKind === "books" ? BK.topics : D.categories[state.topicKind] || []).forEach(name => {
       const topic = { kind: state.topicKind, name };
       if (state.lang === "en" || countFor(topic, state.tier) > 0) chips.append(mk(topic));
     });
@@ -272,7 +286,7 @@
 
   // One sentence a day, the same for everyone on that date.
   function todayCard() {
-    const fit = q => q.n >= 8 && q.n <= 30 && (q.type === "blank" || q.type === "order");
+    const fit = q => !q.b && q.n >= 8 && q.n <= 30 && (q.type === "blank" || q.type === "order");
     let pool = Q.filter(q => fit(q) && (q.l || "en") === state.lang);
     if (!pool.length) pool = Q.filter(q => fit(q) && !q.l);
     if (!pool.length) return null;
@@ -302,8 +316,9 @@
     const order = pool.map(q => [q, Math.random() ** (1 / weight(q))]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     for (const q of order) {
       if (picked.length >= size) break;
-      if ((talksUsed[q.t] || 0) >= 2) continue; // spread questions over many talks
-      picked.push(q); used.add(q.id); talksUsed[q.t] = (talksUsed[q.t] || 0) + 1;
+      const from = q.t || q.b + q.p;
+      if ((talksUsed[from] || 0) >= 2) continue; // spread questions over many talks or pages
+      picked.push(q); used.add(q.id); talksUsed[from] = (talksUsed[from] || 0) + 1;
     }
     for (const q of order) { if (picked.length >= size) break; if (!used.has(q.id)) picked.push(q); }
     return shuffle(picked);
@@ -331,6 +346,7 @@
       const own = D.talks[q.t][2];
       return shuffle([q.a, ...sample(D.options.puja.filter(p => !own.includes(p)), n - 1)]);
     }
+    if (q.type === "chapter") return shuffle([q.a, ...sample(BK.topics.filter(t => t !== q.a), n - 1)]);
     if (q.type === "decade") {
       const all = D.options.decade.includes(q.a) ? D.options.decade : D.options.decade.concat(q.a);
       return shuffle([q.a, ...sample(all.filter(d => d !== q.a), n - 1)]);
@@ -338,8 +354,42 @@
     return [];
   }
 
+  /* Book rounds mix in hands-on questions, made from "pick the word" questions as the round is drawn:
+     build the word from its letters, spot the one changed word, and match three lines with their words.
+     The answer always shows the book's sentence unchanged. */
+  function swapWord(q) {
+    if (q.l || !D.options[q.g]) return null;
+    const pool = D.options[q.g].filter(o => o.toLowerCase() !== q.k.toLowerCase() && o.toLowerCase() !== q.a.toLowerCase() && !new RegExp("\\b" + o + "\\b", "i").test(q.s));
+    if (!pool.length) return null;
+    const w = sample(pool, 1)[0];
+    return q.g === "quality" || q.g === "concept" ? matchCase(w, q.a) : w;
+  }
+  function mixTypes(qs, tier) {
+    if (tier === 0) return qs;
+    const trio = [];
+    for (const q of qs) if (q.type === "blank" && q.n <= 28 && trio.length < 3 && !trio.some(t => t.a.toLowerCase() === q.a.toLowerCase())) trio.push(q);
+    const match = trio.length === 3 && qs.length >= 8 ? { type: "match", items: trio, tier, id: "m" + trio.map(q => q.id).join("-") } : null;
+    const out = [];
+    let k = 0;
+    for (const q of qs) {
+      if (match && match.items.includes(q)) { if (q === match.items[0]) out.push(match); continue; }
+      if (q.type === "blank") {
+        const turn = k++ % 4;
+        if (turn === 1 && /^[A-Za-z]{3,10}$/.test(q.a)) { out.push(Object.assign({}, q, { type: "letters" })); continue; }
+        const swap = turn === 2 && tier >= 2 ? swapWord(q) : null;
+        if (swap) { out.push(Object.assign({}, q, { type: "spot", swap })); continue; }
+      }
+      out.push(q);
+    }
+    return out;
+  }
+  function roundFor(topic, tier) {
+    if (topic.kind !== "books") return pickRound(topic, tier);
+    return mixTypes(pickRound(topic, tier, null, ROUND_SIZE[tier] + (tier ? 2 : 0)), tier);
+  }
+
   function startQuiz() {
-    const qs = pickRound(state.topic, state.tier);
+    const qs = roundFor(state.topic, state.tier);
     quiz = { qs, i: 0, score: 0, results: [], topic: state.topic, tier: state.tier };
     location.hash = "#/quiz";
   }
@@ -355,7 +405,7 @@
   }
 
   function renderQuiz() {
-    if (!quiz) quiz = { qs: pickRound(state.topic, state.tier), i: 0, score: 0, results: [], topic: state.topic, tier: state.tier };
+    if (!quiz) quiz = { qs: roundFor(state.topic, state.tier), i: 0, score: 0, results: [], topic: state.topic, tier: state.tier };
     if (!quiz.qs.length) { quiz = null; location.hash = "#/play"; return; }
     if (quiz.i >= quiz.qs.length) return renderResult();
     const q = quiz.qs[quiz.i];
@@ -365,7 +415,7 @@
       el("span", {}, `Question ${quiz.i + 1} of ${quiz.qs.length}`),
       el("span", {}, `${quiz.score} correct`));
     const prog = el("div", { class: "progress", "aria-hidden": "true" }, el("i", { style: `width:${quiz.i / quiz.qs.length * 100}%` }));
-    card.append(bar, prog, el("p", { class: "prompt" }, TYPE_PROMPT[q.type]));
+    card.append(bar, prog, el("p", { class: "prompt" }, promptFor(q)));
     const reveal = el("div", { class: "reveal", hidden: true });
 
     const finish = (ok, chosen) => {
@@ -375,7 +425,73 @@
       showReveal(reveal, q, ok, chosen);
     };
 
-    if (q.type === "order") {
+    if (q.type === "letters") {
+      // Spell the missing word from its own letters, shuffled.
+      const saying = el("blockquote", { class: "saying" }, blankedNode(q.q));
+      const letters = [...q.a.toUpperCase()];
+      let pool = shuffle(letters.map((w, i) => ({ w, i })));
+      if (pool.every((p, k) => p.i === k)) pool = pool.reverse();
+      const built = [];
+      const builtBox = el("div", { class: "words built letters", "aria-label": "Your word" });
+      const poolBox = el("div", { class: "words pool letters", "aria-label": "Letters" });
+      const check = el("button", { class: "btn accent", disabled: true }, "Check");
+      const draw = () => {
+        builtBox.replaceChildren(...built.map((p, k) => el("button", { class: "word", onclick: () => { built.splice(k, 1); pool.push(p); draw(); } }, p.w)));
+        poolBox.replaceChildren(...pool.map((p, k) => el("button", { class: "word", onclick: () => { pool.splice(k, 1); built.push(p); draw(); } }, p.w)));
+        check.disabled = pool.length > 0;
+      };
+      check.onclick = () => {
+        const word = built.map(p => p.w).join("");
+        const ok = word === q.a.toUpperCase();
+        [...builtBox.children, ...poolBox.children].forEach(b => b.disabled = true);
+        check.hidden = true;
+        saying.replaceChildren(blankedNode(q.q, q.a));
+        finish(ok, word);
+      };
+      draw();
+      card.append(saying, builtBox, poolBox, el("div", { class: "row" }, check));
+    } else if (q.type === "spot") {
+      // The sentence with one word swapped for another of its kind: tap the word that doesn't belong.
+      const [before, after] = q.q.split("_____");
+      const shown = before + q.swap + after;
+      const from = before.length, to = from + q.swap.length;
+      let pos = 0;
+      const tokens = shown.split(" ").map(w => { const t = { w, hit: pos < to && pos + w.length > from }; pos += w.length + 1; return t; });
+      const box = el("blockquote", { class: "saying spot" });
+      tokens.forEach(t => box.append(el("button", { class: "word", onclick: () => {
+        [...box.children].forEach((b, j) => { b.disabled = true; if (tokens[j].hit) b.classList.add("right"); });
+        if (!t.hit) box.children[tokens.indexOf(t)].classList.add("wrong");
+        finish(t.hit, t.w);
+      } }, t.w), " "));
+      card.append(box);
+    } else if (q.type === "match") {
+      // Three lines, three words: tap a line, then the word that fills it.
+      const words = shuffle(q.items.map(it => it.a));
+      const pick = q.items.map(() => null);
+      let sel = 0;
+      const lines = el("div", { class: "match-lines" });
+      const wordBox = el("div", { class: "words pool" });
+      const check = el("button", { class: "btn accent", disabled: true }, "Check");
+      const draw = () => {
+        lines.replaceChildren(...q.items.map((it, k) => el("button", {
+          class: "match-line" + (k === sel ? " on" : ""), "aria-pressed": String(k === sel),
+          onclick: () => { if (pick[k] != null) pick[k] = null; sel = k; draw(); }
+        }, el("b", {}, k + 1 + ". "), blankedNode(it.q, pick[k]))));
+        wordBox.replaceChildren(...words.map(w => el("button", {
+          class: "word", disabled: pick.includes(w) || null,
+          onclick: () => { pick[sel] = w; const free = pick.indexOf(null); sel = free < 0 ? sel : free; draw(); }
+        }, w)));
+        check.disabled = pick.includes(null);
+      };
+      check.onclick = () => {
+        const ok = q.items.every((it, k) => pick[k] === it.a);
+        lines.replaceChildren(...q.items.map((it, k) => el("div", { class: "match-line " + (pick[k] === it.a ? "right" : "wrong") }, el("b", {}, k + 1 + ". "), blankedNode(it.q, it.a))));
+        wordBox.remove(); check.hidden = true;
+        finish(ok, pick.join(", "));
+      };
+      draw();
+      card.append(lines, wordBox, el("div", { class: "row" }, check));
+    } else if (q.type === "order") {
       const words = q.s.split(" ");
       let pool = shuffle(words.map((w, i) => ({ w, i })));
       if (pool.every((p, k) => p.i === k)) pool = pool.reverse();
@@ -430,6 +546,13 @@
   }
 
   function sourceBlock(q) {
+    if (q.b) {
+      const b = BK.books[q.b];
+      return el("div", { class: "source" },
+        el("b", {}, b.title),
+        el("span", { class: "muted nums" }, [BK.topics[q.x], "page " + q.p].join(" · ")),
+        el("div", { class: "row" }, el("a", { class: "btn small", href: bookHref(q.b, q.p, q.id) }, "Read this page")));
+    }
     const t = talk(q.t);
     return el("div", { class: "source" },
       el("b", {}, t.title),
@@ -440,11 +563,11 @@
   }
 
   function showReveal(box, q, ok, chosen) {
-    const right = q.type === "order" ? "" : q.a;
+    const right = q.type === "order" || q.type === "match" ? "" : q.a;
+    const wrong = q.type === "spot" ? `The changed word was “${q.swap}”. The book says “${q.a}”` : q.type === "match" ? "Here are the right words" : right ? `The answer is “${right}”` : q.b ? "Here is how the book says it" : "Here is how she said it";
     box.replaceChildren(
-      el("div", { class: "verdict " + (ok ? "ok" : "no") }, ok ? (quiz.tier === 0 ? "Yes! Well done!" : "Right!") : (right ? `The answer is “${right}”` : "Here is how she said it")),
-      el("blockquote", { class: "quote" }, q.s),
-      sourceBlock(q),
+      el("div", { class: "verdict " + (ok ? "ok" : "no") }, ok ? (quiz.tier === 0 ? "Yes! Well done!" : q.type === "spot" ? `Right! The book says “${q.a}”` : "Right!") : wrong),
+      ...(q.type === "match" ? q.items.flatMap(it => [el("blockquote", { class: "quote book" }, it.s), sourceBlock(it)]) : [el("blockquote", { class: "quote" + (q.b ? " book" : "") }, q.s), sourceBlock(q)]),
       el("div", { class: "row" }, el("button", { class: "btn accent", onclick: next, autofocus: true }, quiz.i + 1 < quiz.qs.length ? "Next question" : "See my result")));
     box.hidden = false;
     box.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -460,7 +583,7 @@
     const key = quiz.topic.kind + "|" + quiz.topic.name + "|" + quiz.tier;
     const best = store.get("best", {});
     if (!best[key] || stars > best[key]) { best[key] = stars; store.set("best", best); }
-    const missed = quiz.results.filter(r => !r.ok);
+    const missed = quiz.results.filter(r => !r.ok).flatMap(r => r.q.type === "match" ? r.q.items.map(q => ({ q })) : [r]);
     setMain(
       el("section", { class: "card", style: "justify-items:center;text-align:center" },
         el("p", { class: "label" }, `${quiz.topic.name} · ages ${AGES[quiz.tier]}`),
@@ -472,11 +595,12 @@
           el("a", { class: "btn ghost", href: "#/play" }, "Change topic"),
           el("a", { class: "btn ghost", href: "#/print" }, "Print this topic"))),
       missed.length ? el("section", { class: "review" },
-        el("h2", {}, "Her words to remember"),
+        el("h2", {}, quiz.topic.kind === "books" ? "Lines to remember" : "Her words to remember"),
         missed.map(r => el("div", { class: "item" },
-          el("blockquote", { class: "quote" }, r.q.s),
-          el("span", { class: "muted" }, talk(r.q.t).title + " · " + fmtTime(r.q.at)),
-          el("div", { class: "row" }, el("a", { href: ytLink(r.q.t, r.q.at), "data-ext": "" }, "Watch"), el("a", { href: talkHref(r.q.t, r.q.l, r.q.at) }, "Read"))))) : null
+          el("blockquote", { class: "quote" + (r.q.b ? " book" : "") }, r.q.s),
+          el("span", { class: "muted" }, srcText(r.q)),
+          r.q.b ? el("div", { class: "row" }, el("a", { href: bookHref(r.q.b, r.q.p, r.q.id) }, "Read this page"))
+            : el("div", { class: "row" }, el("a", { href: ytLink(r.q.t, r.q.at), "data-ext": "" }, "Watch"), el("a", { href: talkHref(r.q.t, r.q.l, r.q.at) }, "Read"))))) : null
     );
   }
 
@@ -522,6 +646,7 @@
         el("p", { class: "label" }, `${ids.length.toLocaleString()} talks · ` + (talkLang === "all" ? "English, हिंदी, मराठी" : LANG_LABEL[talkLang])),
         el("h1", {}, "Shri Mataji's talks"),
         el("p", {}, "Grouped by puja, event, the chakras she speaks about most, and the language she spoke. Every talk opens exactly as captioned, line by line, with a link to each moment of the video.")),
+      bookCard(),
       box);
     draw();
   }
@@ -598,6 +723,90 @@
     });
   }
 
+  /* -------------------------------------------------------------- books */
+  const bookCache = {}, bookWaiters = {};
+  window.SY_BOOK = (id, pages) => { bookCache[id] = pages; (bookWaiters[id] || []).forEach(f => f(pages)); delete bookWaiters[id]; };
+  function loadBook(id) {
+    return new Promise((resolve, reject) => {
+      if (bookCache[id]) return resolve(bookCache[id]);
+      (bookWaiters[id] = bookWaiters[id] || []).push(resolve);
+      const s = document.createElement("script");
+      s.src = "books/" + encodeURIComponent(id) + ".js";
+      s.onerror = () => reject(new Error("missing"));
+      document.head.append(s);
+    });
+  }
+  const quizOn = (b, name) => { state.topicKind = "books"; state.topic = { kind: "books", name }; saveState(); startQuiz(); };
+
+  function bookCard() {
+    const ids = Object.keys(BK.books);
+    if (!ids.length) return null;
+    return el("section", { class: "card" },
+      el("div", { class: "spread" }, el("h2", {}, "Books"), el("span", { class: "muted" }, "Read page by page, or play a quiz")),
+      ...ids.map(id => { const b = BK.books[id]; const n = Q.filter(q => q.b === id).length;
+        return el("a", { class: "talk", href: "#/book/" + id },
+          el("span", { class: "date" }, b.pages + " pages"),
+          el("span", {}, el("span", { class: "t" }, b.title), el("br"), el("span", { class: "tags" }, b.by + ` · ${n.toLocaleString()} quiz questions`)),
+          el("span", { class: "muted", "aria-hidden": "true" }, "›")); }));
+  }
+
+  async function renderBook(id, page, qid) {
+    const b = BK.books[id];
+    if (!b) { setMain(el("p", {}, "This book is not in the collection.")); return; }
+    if (!page) {
+      // Contents, and a quiz for each part.
+      const topicStart = Object.fromEntries(b.topics.map(([t, p]) => [p, t]));
+      setMain(
+        el("section", { class: "intro" },
+          el("p", { class: "label" }, `${b.pages} pages · ${b.by}`),
+          el("h1", {}, b.title),
+          el("p", {}, "The book page by page, as printed. Every quiz question from it shows its page, so you can read the whole passage."),
+          el("div", { class: "row" },
+            el("button", { class: "btn accent", onclick: () => quizOn(id, b.title) }, "Quiz on the whole book"),
+            el("a", { class: "btn ghost", href: bookHref(id, b.contents[0][1]) }, "Start reading"))),
+        el("section", { class: "card" },
+          el("h2", {}, "Contents"),
+          el("div", { class: "talklist" }, ...b.contents.map(([t, p]) => {
+            const topic = topicStart[p];
+            return el("div", { class: "toc-row" },
+              el("span", { class: "date" }, "p. " + p),
+              el("a", { href: bookHref(id, p) }, el("span", { class: "t" }, t)),
+              topic && countFor({ kind: "books", name: topic }, state.tier) >= 4 ? el("button", { class: "btn ghost small", onclick: () => quizOn(id, topic), "aria-label": "Quiz on " + topic }, "Quiz") : null);
+          }))));
+      return;
+    }
+    const reader = el("div", { class: "reader book" }, el("p", { class: "muted" }, "Loading the book…"));
+    const pg = +page, prev = pg - 1, next = pg + 1;
+    const chapter = b.contents.filter(([, p]) => p <= pg).pop();
+    const topic = (b.topics.filter(([, p]) => p <= pg).pop() || [])[0];
+    const nav = () => el("div", { class: "row spread" },
+      pg > b.contents[0][1] ? el("a", { class: "btn ghost small", href: bookHref(id, prev) }, "‹ Page " + prev) : el("span"),
+      el("a", { class: "btn ghost small", href: "#/book/" + id }, "Contents"),
+      pg < b.pages ? el("a", { class: "btn ghost small", href: bookHref(id, next) }, "Page " + next + " ›") : el("span"));
+    setMain(
+      el("section", { class: "intro" },
+        el("p", { class: "label" }, [b.title, chapter ? chapter[0] : null].filter(Boolean).join(" · ")),
+        el("h1", { style: "font-size:clamp(1.5rem,4vw,2.1rem)" }, "Page " + pg)),
+      nav(),
+      el("section", { class: "card" }, reader),
+      topic && countFor({ kind: "books", name: topic }, state.tier) >= 4 ? el("div", { class: "row" }, el("button", { class: "btn accent", onclick: () => quizOn(id, topic) }, "Quiz on " + topic)) : null,
+      nav());
+    let pages;
+    try { pages = await loadBook(id); }
+    catch (e) { reader.replaceChildren(el("p", {}, "The book could not be loaded.")); return; }
+    const paras = pages[pg] || [];
+    const mark = qid != null && Q[qid] && Q[qid].b === id ? (Q[qid].type === "match" ? null : Q[qid].s) : null;
+    let hl = null;
+    reader.replaceChildren(...(paras.length ? paras.map(t => {
+      const pEl = el("p", {});
+      const at = mark ? t.indexOf(mark) : -1;
+      if (at < 0) pEl.append(t);
+      else { hl = el("mark", {}, mark); pEl.append(t.slice(0, at), hl, t.slice(at + mark.length)); }
+      return pEl;
+    }) : [el("p", { class: "muted" }, "This page has pictures or a table only. See the printed book.")]));
+    if (hl) setTimeout(() => hl.scrollIntoView({ block: "center" }), 50);
+  }
+
   /* -------------------------------------------------------------- about */
   function renderAbout() {
     const nq = Q.length, nt = Object.keys(D.talks).length;
@@ -611,6 +820,7 @@
         el("p", {}, "Hindi and Marathi questions come only from talks she gave in those languages. When a caption file is a translation of a talk she gave in another language, it is labelled as a translation and no questions are made from it."),
         el("p", {}, "Nothing she said has been rewritten, summarised or corrected. Each question takes one of her sentences exactly as captioned, joining caption lines with a single space. It either hides one word behind a blank, or shows the sentence's own words shuffled. When you answer, the full sentence appears unchanged, with the talk, date and moment of the video."),
         el("p", {}, "Talks are grouped by the puja or event named in the video title, and by the chakras she names most often in the captions. A computer program does all of this; no AI wrote or edited any text."),
+        ...Object.values(BK.books).map(bk => el("p", {}, el("strong", {}, bk.title), ` (${bk.by.charAt(0).toLowerCase() + bk.by.slice(1)}) adds ${BK.questions.filter(q => BK.books[q.b] === bk).length.toLocaleString()} questions, with its permission. They follow the same rule: one sentence of the book exactly as printed, with one word hidden or the words shuffled, and the page it is on. Some book rounds also ask you to spell the missing word, spot a word that was changed, or match lines with their words; the answer always shows the book's own sentence.`)),
         el("p", { class: "muted" }, `Question bank built ${D.built}. Captions come from the public caption collection for Shri Mataji's talk videos. The accuracy of each caption is the responsibility of its transcribers.`)),
       el("section", { class: "card" }, el("div", { class: "spread" }, el("h3", {}, "Colour theme"), themeSeg)),
       el("section", { class: "card" },
@@ -774,11 +984,12 @@
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     const h = location.hash.replace(/^#\/?/, "");
     const [page, ...rest] = h.split("/");
-    const tab = { "": "play", play: "play", quiz: "play", group: "play", talks: "talks", talk: "talks", print: "print", about: "about", feedback: "about" }[page] || "play";
+    const tab = { "": "play", play: "play", quiz: "play", group: "play", talks: "talks", talk: "talks", book: "talks", print: "print", about: "about", feedback: "about" }[page] || "play";
     document.querySelectorAll("[data-tab]").forEach(a => { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     if (page === "quiz") renderQuiz();
     else if (page === "talks") renderTalks(rest[0], rest[1] ? decodeURIComponent(rest[1]) : null);
     else if (page === "talk") { const [ref, at] = (rest.join("/") || "").split("@"); const [id, lang] = ref.split("~"); renderTalk(id, at ? +at : null, lang || null); }
+    else if (page === "book") { const [pg, qid] = (rest[1] || "").split("@"); renderBook(rest[0], pg ? +pg : null, qid ? +qid : null); }
     else if (page === "group") window.CQGroup.render(main, rest[0] || "", { state, saveState, agePicker, topicPicker, langPicker, countFor, poolFor });
     else if (page === "print") window.CQPrint.render(main, { state, saveState, agePicker, topicPicker, langPicker, poolFor, AGES, AGE_NAMES });
     else if (page === "about") renderAbout();
@@ -790,7 +1001,7 @@
   // One count per device per day for opening Little Lotus (the date is kept only on the device).
   try { const today = new Date().toISOString().slice(0, 10); if (store.get("countedDay", "") !== today) { store.set("countedDay", today); count(window.Android ? "open_app" : "open_web"); } } catch (err) {}
 
-  window.CQ = { D, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
+  window.CQ = { D, BK, srcText, promptFor, bookHref, el, vtt, count, shuffle, sample, talk, ytLink, ytShort, fmtTime, niceDate, optionsFor, pickRound, blankedNode, sourceBlock, speak, canSpeak, lotusSVG,
     store, CHAKRA_COLOR, TILE_COLORS, TYPE_PROMPT, AGES, AGE_NAMES, OPTION_COUNT };
   // "Get app" downloads the Android app, so it only belongs on the website, not inside the app.
   if (window.Android) document.querySelectorAll(".nav-app").forEach(a => a.remove());

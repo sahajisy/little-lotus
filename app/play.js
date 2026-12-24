@@ -136,7 +136,7 @@
   function result(s) {
     const r = s.res && s.res[me.id];
     const right = el("p", {}, "The answer was ", el("b", {}, `${LETTERS[s.right]}: ${s.opts[s.right]}`));
-    const words = [el("blockquote", { class: "quote", lang: s.lang }, s.text), source(s.src)];
+    const words = [el("blockquote", { class: "quote" + (s.src && s.src.book === true ? " book" : ""), lang: s.lang }, s.text), source(s.src)];
     if (!r) return show(el("section", { class: "card wait" }, el("h1", {}, "Get ready"), right, el("p", { class: "muted" }, "You'll play from the next question."), ...words));
     show(el("section", { class: "card wait" },
       el("div", { class: "quizbar nums" }, el("span", {}, `Question ${s.n} of ${s.of}`)),
