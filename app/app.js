@@ -34,7 +34,7 @@
   const promptFor = q => q.aw && q.type === "map" ? "Where did this happen?" : q.aw && q.type === "year" ? "In which year did this happen?" : q.b && q.type === "blank" ? "Which word completes this line from the book?" : q.b && q.type === "order" ? "Put the words back in order" : TYPE_PROMPT[q.type];
 
   /* ---------------------------------------------------------------- utils */
-  const APP_VERSION = "1.2";
+  const APP_VERSION = "1.3";
   const $ = (sel, root = document) => root.querySelector(sel);
   // WebVTT character references (e.g. &nbsp;) are shown as the characters they stand for.
   const VTT_REFS = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": "\u00a0", "&lrm;": "\u200e", "&rlm;": "\u200f" };
